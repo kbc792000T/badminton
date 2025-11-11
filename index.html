@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>배드민턴코트 배정도우미</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS (xlsx) CDN for Excel upload -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Font Awesome (for icons) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        /* Inter 폰트 적용 */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* 스크롤바 디자인 (선택 사항) */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        
+        /* 선택된 참가자 스타일 */
+        .participant-item.selected {
+            border: 2px solid #3b82f6; /* blue-500 */
+            background-color: #dbeafe; /* blue-100 */
+        }
+
+        /* 배드민턴 코트 시각화 */
+        .badminton-court {
+            background-color: #34A853; /* Green */
+            border: 5px solid white;
+            border-radius: 12px;
+            padding: 12px;
+            position: relative;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 280px;
+        }
+
+        /* 코트의 절반 */
+        .court-half {
+            height: 45%;
+            border: 2px solid rgba(255, 255, 255, 0.8);
+            border-radius: 6px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            padding: 6px;
+        }
+
+        /* 코트 네트 */
+        .net {
+            height: 4px;
+            background-color: white;
+            opacity: 0.9;
+            margin: 8px 0;
+            border-radius: 2px;
+        }
+
+        /* 플레이어 슬롯 */
+        .player-slot {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            min-height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: white;
+            text-align: center;
+            padding: 4px;
+            word-break: keep-all;
+            line-height: 1.3;
+        }
+
+        /* 플레이어가 배정된 슬롯 */
+        .player-slot.filled {
+            background: rgba(0, 0, 0, 0.2);
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+    <!-- 최상단 개발자 정보 -->
+    <header class="w-full bg-white shadow-md p-3 text-center text-sm text-gray-600">
+        개발자: 참마음클럽 김병찬
+    </header>
+
+    <div class="container mx-auto p-4 md:p-6 max-w-7xl">
+
+        <!-- 페이지 타이틀 -->
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">
+            배드민턴코트 배정도우미
+        </h1>
+
+        <!-- 1. 설정 영역 -->
+        <section class="mb-6 bg-white p-6 rounded-xl shadow-lg">
+            <h2 class="text-2xl font-bold mb-4 text-gray-700">프로그램 설정</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- 코트 수 선택 -->
+                <div>
+                    <label for="court-count" class="block text-sm font-medium text-gray-700 mb-2">코트 수 선택</label>
+                    <select id="court-count" class="w-full p-2 border border-gray-300 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                        <option value="4" selected>4</option>
+                        <option value="5">5</option>
+                        <option value="6">6</option>
+                        <option value="7">7</option>
+                        <option value="8">8</option>
+                    </select>
+                </div>
+
+                <!-- 자동 배정 버튼 -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">&nbsp;</label>
+                    <button id="auto-assign-btn" class="w-full bg-blue-600 text-white p-2 rounded-lg font-semibold hover:bg-blue-700 transition-colors shadow-md">
+                        <i class="fas fa-magic mr-2"></i>자동으로 게임 배정
+                    </button>
+                </div>
+
+                <!-- 수동 배정 버튼 (선택 시 활성화) -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">&nbsp;</label>
+                    <button id="manual-assign-btn" class="w-full bg-gray-400 text-white p-2 rounded-lg font-semibold transition-colors shadow-md" disabled>
+                        <i class="fas fa-hand-pointer mr-2"></i>선택 인원 수동 배정 (0/4)
+                    </button>
+                </div>
+            </div>
+            
+            <!-- 안내 방송 -->
+            <div class="mt-6">
+                <label for="tts-input" class="block text-sm font-medium text-gray-700 mb-2">안내 방송</label>
+                <div class="flex gap-2">
+                    <input type="text" id="tts-input" placeholder="안내할 내용을 입력하세요." class="flex-grow p-2 border border-gray-300 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                    <button id="tts-btn" class="bg-green-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-green-700 transition-colors shadow-md">
+                        <i class="fas fa-bullhorn mr-1"></i>방송
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. 참가 인원 관리 -->
+        <section class="mb-6 bg-white p-6 rounded-xl shadow-lg">
+            <h2 class="text-2xl font-bold mb-4 text-gray-700">참가 인원 관리</h2>
+            
+            <!-- 참가 인원 입력 폼 -->
+            <form id="add-participant-form" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-4 items-end">
+                <div>
+                    <label for="name" class="block text-sm font-medium text-gray-700">이름</label>
+                    <input type="text" id="name" class="mt-1 w-full p-2 border border-gray-300 rounded-lg shadow-sm" required>
+                </div>
+                <div>
+                    <label for="gender" class="block text-sm font-medium text-gray-700">성별</label>
+                    <select id="gender" class="mt-1 w-full p-2 border border-gray-300 rounded-lg shadow-sm">
+                        <option value="남">남</option>
+                        <option value="여">여</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="age" class="block text-sm font-medium text-gray-700">나이대</label>
+                    <select id="age" class="mt-1 w-full p-2 border border-gray-300 rounded-lg shadow-sm">
+                        <option>10대</option>
+                        <option>20대</option>
+                        <option>30대</option>
+                        <option>40대</option>
+                        <option>45대</option>
+                        <option>50대</option>
+                        <option>55대</option>
+                        <option>60대</option>
+                        <option>70대</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="skill" class="block text-sm font-medium text-gray-700">급수</label>
+                    <select id="skill" class="mt-1 w-full p-2 border border-gray-300 rounded-lg shadow-sm">
+                        <option>A</option>
+                        <option>B</option>
+                        <option>C</option>
+                        <option>D</option>
+                        <option>E</option>
+                    </select>
+                </div>
+                <button type="submit" class="col-span-1 h-10 bg-indigo-600 text-white p-2 rounded-lg font-semibold hover:bg-indigo-700 transition-colors shadow-md">
+                    <i class="fas fa-user-plus mr-1"></i>추가
+                </button>
+                <div class="col-span-1 h-10">
+                    <input type="file" id="excel-upload" accept=".xlsx, .xls" class="hidden">
+                    <label for="excel-upload" class="cursor-pointer w-full h-full flex items-center justify-center bg-teal-600 text-white p-2 rounded-lg font-semibold hover:bg-teal-700 transition-colors shadow-md">
+                        <i class="fas fa-file-excel mr-2"></i>Excel 업로드
+                    </label>
+                </div>
+            </form>
+
+            <!-- 참가 인원 (대기) 목록 -->
+            <h3 class="text-lg font-semibold mb-3 text-gray-600">
+                <i class="fas fa-users mr-2"></i>참가 인원 (대기)
+                <span id="participant-count" class="ml-2 text-blue-600 font-bold"></span>
+            </h3>
+            <div id="participant-list-container" class="w-full bg-gray-50 p-4 rounded-lg border border-gray-200 overflow-x-auto min-h-[100px]">
+                <div id="participant-list" class="flex space-x-3">
+                    <!-- 참가자 아이템이 여기에 동적으로 추가됩니다 -->
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. 대기 팀 / 코트 현황 -->
+        <div class="grid grid-cols-1 xl:grid-cols-4 gap-6">
+            <!-- 대기 팀 목록 -->
+            <aside class="xl:col-span-1 bg-white p-6 rounded-xl shadow-lg">
+                <h2 class="text-2xl font-bold mb-4 text-gray-700">
+                    <i class="fas fa-hourglass-half mr-2 text-yellow-500"></i>대기 팀
+                </h2>
+                <div id="waiting-teams-list" class="space-y-3">
+                    <!-- 대기 팀이 여기에 동적으로 추가됩니다 -->
+                </div>
+            </aside>
+
+            <!-- 코트 현황판 -->
+            <main class="xl:col-span-3">
+                <h2 class="text-2xl font-bold mb-4 text-gray-700">
+                    <i class="fas fa-border-all mr-2 text-green-600"></i>코트 현황
+                </h2>
+                <div id="court-container" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- 코트가 여기에 동적으로 추가됩니다 -->
+                </div>
+            </main>
+        </div>
+
+    </div>
+
+    <!-- 알림 메시지용 모달 (숨김) -->
+    <div id="alert-modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center hidden">
+        <div class="bg-white p-6 rounded-lg shadow-xl max-w-sm w-full">
+            <h3 id="alert-title" class="text-lg font-bold mb-4">알림</h3>
+            <p id="alert-message"></p>
+            <button id="alert-close" class="mt-6 w-full bg-blue-600 text-white p-2 rounded-lg font-semibold hover:bg-blue-700">
+                확인
+            </button>
+        </div>
+    </div>
+
+
+    <script>
+        // 전역 상태 변수
+        let participants = []; // { id, name, gender, age, skill, status: 'waiting' | 'playing' | 'queued' }
+        let courts = []; // { id, element, players: [p, p, p, p], status: 'empty' | 'playing', startTime: null, timerInterval: null }
+        let waitingTeams = []; // [ [p, p, p, p], ... ]
+        let selectedPlayers = []; // [id, id, id, id]
+
+        // DOM 요소
+        const courtCountSelect = document.getElementById('court-count');
+        const courtContainer = document.getElementById('court-container');
+        const participantList = document.getElementById('participant-list');
+        const participantCount = document.getElementById('participant-count');
+        const addForm = document.getElementById('add-participant-form');
+        const excelUpload = document.getElementById('excel-upload');
+        const ttsInput = document.getElementById('tts-input');
+        const ttsBtn = document.getElementById('tts-btn');
+        const autoAssignBtn = document.getElementById('auto-assign-btn');
+        const manualAssignBtn = document.getElementById('manual-assign-btn');
+        const waitingTeamsList = document.getElementById('waiting-teams-list');
+
+        // 알림 모달 요소
+        const alertModal = document.getElementById('alert-modal');
+        const alertMessage = document.getElementById('alert-message');
+        const alertClose = document.getElementById('alert-close');
+        
+        // --- 초기화 및 이벤트 리스너 ---
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // 코트 설정 초기화
+            setupCourts();
+            courtCountSelect.addEventListener('change', setupCourts);
+
+            // 참가자 추가 폼
+            addForm.addEventListener('submit', handleAddParticipant);
+
+            // Excel 업로드
+            excelUpload.addEventListener('change', handleExcelUpload);
+
+            // 안내 방송
+            ttsBtn.addEventListener('click', handleCustomSpeak);
+
+            // 자동 배정
+            autoAssignBtn.addEventListener('click', handleAutoAssign);
+
+            // 수동 배정
+            manualAssignBtn.addEventListener('click', handleManualAssign);
+
+            // 이벤트 위임: 참가자 클릭 (선택/해제)
+            participantList.addEventListener('click', e => {
+                const item = e.target.closest('.participant-item');
+                if (item) {
+                    togglePlayerSelection(item.dataset.id);
+                }
+                
+                const leaveBtn = e.target.closest('.leave-btn');
+                if (leaveBtn) {
+                    e.stopPropagation(); // 부모의 클릭 이벤트 방지
+                    removeParticipant(leaveBtn.dataset.id);
+                }
+            });
+
+            // 이벤트 위임: 코트 버튼 (시작/종료)
+            courtContainer.addEventListener('click', e => {
+                const courtId = e.target.closest('.court-card')?.dataset.id;
+                if (!courtId) return;
+                
+                if (e.target.closest('.start-btn')) {
+                    startGame(courtId);
+                } else if (e.target.closest('.end-btn')) {
+                    endGame(courtId);
+                }
+            });
+
+            // 알림 모달 닫기
+            alertClose.addEventListener('click', () => alertModal.classList.add('hidden'));
+        });
+
+        // --- 1. 코트 설정 ---
+        
+        function setupCourts() {
+            const count = parseInt(courtCountSelect.value, 10);
+            courts = [];
+            courtContainer.innerHTML = '';
+
+            for (let i = 0; i < count; i++) {
+                const courtId = `court-${i}`;
+                const courtElement = document.createElement('div');
+                courtElement.className = 'court-card bg-white p-4 rounded-xl shadow-lg';
+                courtElement.dataset.id = courtId;
+                courtElement.innerHTML = `
+                    <h3 class="text-xl font-bold mb-3 text-center text-green-700">코트 ${i + 1}</h3>
+                    <div class="badminton-court">
+                        <div class="court-half">
+                            <div class="player-slot" id="${courtId}-p0">A팀 1</div>
+                            <div class="player-slot" id="${courtId}-p1">A팀 2</div>
+                        </div>
+                        <div class="net"></div>
+                        <div class="court-half">
+                            <div class="player-slot" id="${courtId}-p2">B팀 1</div>
+                            <div class="player-slot" id="${courtId}-p3">B팀 2</div>
+                        </div>
+                    </div>
+                    <div class="mt-4 text-center">
+                        <div class="text-3xl font-bold text-gray-700 mb-3" id="${courtId}-timer">00:00</div>
+                        <div class="flex gap-2 justify-center">
+                            <button class="start-btn w-1/2 bg-blue-500 text-white p-2 rounded-lg font-semibold hover:bg-blue-600" disabled>
+                                <i class="fas fa-play"></i> 시작
+                            </button>
+                            <button class="end-btn w-1/2 bg-red-500 text-white p-2 rounded-lg font-semibold hover:bg-red-600" disabled>
+                                <i class="fas fa-stop"></i> 종료
+                            </button>
+                        </div>
+                    </div>
+                `;
+                courtContainer.appendChild(courtElement);
+                courts.push({
+                    id: courtId,
+                    element: courtElement,
+                    players: [null, null, null, null],
+                    status: 'empty',
+                    startTime: null,
+                    timerInterval: null
+                });
+            }
+        }
+
+        // --- 2. 참가 인원 관리 ---
+
+        function handleAddParticipant(e) {
+            e.preventDefault();
+            const nameInput = document.getElementById('name');
+            const name = nameInput.value.trim();
+            if (!name) {
+                showAlert('이름을 입력하세요.');
+                return;
+            }
+
+            const participant = {
+                id: `p-${Date.now()}-${Math.random()}`,
+                name: name,
+                gender: document.getElementById('gender').value,
+                age: document.getElementById('age').value,
+                skill: document.getElementById('skill').value,
+                status: 'waiting'
+            };
+
+            participants.push(participant);
+            renderParticipants();
+            addForm.reset();
+            nameInput.focus();
+        }
+
+        function removeParticipant(participantId) {
+            participants = participants.filter(p => p.id !== participantId);
+            selectedPlayers = selectedPlayers.filter(id => id !== participantId);
+            renderParticipants();
+            updateManualAssignButton();
+        }
+
+        function handleExcelUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                try {
+                    const data = new Uint8Array(event.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const sheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[sheetName];
+                    const json = XLSX.utils.sheet_to_json(worksheet);
+
+                    const newParticipants = json.map((row, index) => {
+                        // 엑셀 열 이름 (이름, 성별, 나이대, 급수)을 확인하고 맞게 수정해야 합니다.
+                        // 여기서는 A열='이름', B열='성별', C열='나이대', D열='급수'로 가정합니다.
+                        const name = row['이름'] || row['Name'];
+                        const gender = row['성별'] || row['Gender'];
+                        const age = row['나이대'] || row['Age'];
+                        const skill = row['급수'] || row['Skill'];
+
+                        if (!name) return null; // 이름이 없으면 무시
+
+                        return {
+                            id: `p-${Date.now()}-${index}`,
+                            name: String(name),
+                            gender: String(gender || '남'),
+                            age: String(age || '20대'),
+                            skill: String(skill || 'D'),
+                            status: 'waiting'
+                        };
+                    }).filter(Boolean); // null인 항목 제거
+
+                    participants = [...participants, ...newParticipants];
+                    renderParticipants();
+                    showAlert(`${newParticipants.length}명의 인원이 Excel에서 추가되었습니다.`);
+                } catch (error) {
+                    console.error("Excel 파일 처리 중 오류:", error);
+                    showAlert("Excel 파일을 읽는 중 오류가 발생했습니다. 파일 형식이나 내용을 확인해주세요.");
+                }
+            };
+            reader.readAsArrayBuffer(file);
+            e.target.value = null; // 파일 다시 선택할 수 있도록 초기화
+        }
+
+        // --- 3. 렌더링 함수 ---
+
+        function renderParticipants() {
+            participantList.innerHTML = '';
+            const waitingParticipants = participants.filter(p => p.status === 'waiting');
+            
+            if (waitingParticipants.length === 0) {
+                 participantList.innerHTML = `<p class="text-gray-500 italic">대기 중인 인원이 없습니다.</p>`;
+            } else {
+                waitingParticipants.forEach(p => {
+                    const isSelected = selectedPlayers.includes(p.id);
+                    const item = document.createElement('div');
+                    item.className = `participant-item relative flex-shrink-0 bg-white p-3 pr-8 rounded-lg shadow-md cursor-pointer transition-all ${isSelected ? 'selected' : 'hover:shadow-lg'}`;
+                    item.dataset.id = p.id;
+                    item.innerHTML = `
+                        <div>
+                            <strong class="block text-blue-600 text-lg">${p.name}</strong>
+                            <span class="text-sm text-gray-600">${p.gender} / ${p.age} / ${p.skill}</span>
+                        </div>
+                        <button data-id="${p.id}" class="leave-btn absolute top-1 right-1 w-6 h-6 text-red-400 hover:text-red-600 hover:bg-red-100 rounded-full text-lg font-bold">
+                            &times;
+                        </button>
+                    `;
+                    participantList.appendChild(item);
+                });
+            }
+            participantCount.textContent = `(총 ${waitingParticipants.length}명 대기)`;
+        }
+
+        function renderWaitingTeams() {
+            waitingTeamsList.innerHTML = '';
+            if (waitingTeams.length === 0) {
+                waitingTeamsList.innerHTML = `<p class="text-gray-500 italic">대기 중인 팀이 없습니다.</p>`;
+            } else {
+                waitingTeams.forEach((team, index) => {
+                    const teamNames = team.map(p => p.name).join(', ');
+                    const teamElement = document.createElement('div');
+                    teamElement.className = 'bg-gray-100 p-3 rounded-lg shadow-sm';
+                    teamElement.innerHTML = `
+                        <p class="font-semibold text-gray-800">대기 ${index + 1}팀</p>
+                        <p class="text-sm text-gray-600">${teamNames}</p>
+                    `;
+                    waitingTeamsList.appendChild(teamElement);
+                });
+            }
+        }
+        
+        function updateCourtDisplay(court) {
+            for (let i = 0; i < 4; i++) {
+                const slot = court.element.querySelector(`#${court.id}-p${i}`);
+                const player = court.players[i];
+                if (player) {
+                    slot.textContent = player.name;
+                    slot.classList.add('filled');
+                } else {
+                    const teamLabel = i < 2 ? 'A팀' : 'B팀';
+                    const playerLabel = i % 2 === 0 ? '1' : '2';
+                    slot.textContent = `${teamLabel} ${playerLabel}`;
+                    slot.classList.remove('filled');
+                }
+            }
+            
+            const startBtn = court.element.querySelector('.start-btn');
+            const endBtn = court.element.querySelector('.end-btn');
+            const timerDisplay = court.element.querySelector(`#${court.id}-timer`);
+
+            if (court.status === 'empty') {
+                startBtn.disabled = true;
+                endBtn.disabled = true;
+                timerDisplay.textContent = '00:00';
+                timerDisplay.classList.remove('text-red-600', 'animate-pulse');
+            } else if (court.status === 'assigned') {
+                startBtn.disabled = false;
+                endBtn.disabled = true;
+                timerDisplay.textContent = '00:00';
+            } else if (court.status === 'playing') {
+                startBtn.disabled = true;
+                endBtn.disabled = false;
+                timerDisplay.classList.add('text-red-600', 'animate-pulse');
+            }
+        }
+
+        // --- 4. 게임 배정 및 흐름 ---
+
+        function togglePlayerSelection(participantId) {
+            const index = selectedPlayers.indexOf(participantId);
+            if (index > -1) {
+                selectedPlayers.splice(index, 1); // 이미 있으면 제거
+            } else {
+                if (selectedPlayers.length < 4) {
+                    selectedPlayers.push(participantId); // 4명 미만이면 추가
+                } else {
+                    showAlert('최대 4명까지 선택할 수 있습니다.');
+                }
+            }
+            renderParticipants(); // 선택/해제 시각적 표시 업데이트
+            updateManualAssignButton();
+        }
+
+        function updateManualAssignButton() {
+            manualAssignBtn.textContent = `선택 인원 수동 배정 (${selectedPlayers.length}/4)`;
+            if (selectedPlayers.length === 4) {
+                manualAssignBtn.disabled = false;
+                manualAssignBtn.classList.remove('bg-gray-400');
+                manualAssignBtn.classList.add('bg-green-600', 'hover:bg-green-700');
+            } else {
+                manualAssignBtn.disabled = true;
+                manualAssignBtn.classList.add('bg-gray-400');
+                manualAssignBtn.classList.remove('bg-green-600', 'hover:bg-green-700');
+            }
+        }
+
+        function handleManualAssign() {
+            if (selectedPlayers.length !== 4) return;
+
+            const team = selectedPlayers.map(id => participants.find(p => p.id === id));
+            
+            // 참가자 상태 변경 및 목록에서 제거
+            team.forEach(p => p.status = 'queued'); // 'queued' (대기팀) 또는 'playing' (바로 배정)
+            
+            selectedPlayers = []; // 선택 초기화
+            updateManualAssignButton();
+            renderParticipants();
+
+            assignTeam(team);
+        }
+
+        function handleAutoAssign() {
+            const available = participants.filter(p => p.status === 'waiting');
+            if (available.length < 4) {
+                showAlert('자동 배정을 위한 대기 인원이 부족합니다 (최소 4명).');
+                return;
+            }
+
+            const emptyCourt = courts.find(c => c.status === 'empty');
+            if (!emptyCourt) {
+                showAlert('빈 코트가 없습니다. 잠시 후 다시 시도해주세요.');
+                return;
+            }
+
+            // 매칭 로직 (성별, 급수, 나이대 순)
+            // 1. 성별 우선: 남2, 여2 시도
+            const men = available.filter(p => p.gender === '남');
+            const women = available.filter(p => p.gender === '여');
+
+            let team;
+            if (men.length >= 2 && women.length >= 2) {
+                team = [men[0], men[1], women[0], women[1]];
+            } else {
+                // 혼합이 안되면 그냥 4명 선별
+                team = available.slice(0, 4);
+            }
+            
+            // 2. 급수 기준으로 팀 밸런스 맞추기 (A=5, B=4, C=3, D=2, E=1)
+            const skillToValue = (skill) => ({'A': 5, 'B': 4, 'C': 3, 'D': 2, 'E': 1}[skill] || 1);
+            const sortedTeam = team.map(p => ({ ...p, score: skillToValue(p.skill) }))
+                                .sort((a, b) => b.score - a.score); // 점수 높은 순 정렬
+            
+            // 팀 배정: (1, 4) vs (2, 3)
+            const teamA = [sortedTeam[0], sortedTeam[3]];
+            const teamB = [sortedTeam[1], sortedTeam[2]];
+            
+            const finalTeam = [teamA[0], teamA[1], teamB[0], teamB[1]];
+            
+            // 참가자 상태 변경
+            finalTeam.forEach(p => {
+                const originalP = participants.find(part => part.id === p.id);
+                if(originalP) originalP.status = 'queued';
+            });
+            
+            renderParticipants();
+            
+            // 빈 코트가 있으면 바로 배정, 없으면 대기팀으로
+            assignTeam(finalTeam);
+        }
+
+        function assignTeam(team) {
+            const emptyCourt = courts.find(c => c.status === 'empty');
+            
+            if (emptyCourt) {
+                emptyCourt.players = team;
+                emptyCourt.status = 'assigned';
+                team.forEach(p => {
+                    const originalP = participants.find(part => part.id === p.id);
+                    if(originalP) originalP.status = 'playing';
+                });
+                
+                updateCourtDisplay(emptyCourt);
+                
+                // 음성 안내
+                const names = team.map(p => p.name).join(', ');
+                const courtNumber = parseInt(emptyCourt.id.split('-')[1]) + 1;
+                speak(`${names} 님, ${courtNumber}번 코트, 게임에 입장해 주세요.`);
+
+            } else {
+                // 빈 코트가 없으면 대기팀으로
+                waitingTeams.push(team);
+                team.forEach(p => {
+                    const originalP = participants.find(part => part.id === p.id);
+                    if(originalP) originalP.status = 'queued';
+                });
+                renderWaitingTeams();
+            }
+            renderParticipants(); // 상태 변경('playing' 또는 'queued')으로 대기열에서 사라짐
+        }
+
+        function startGame(courtId) {
+            const court = courts.find(c => c.id === courtId);
+            if (!court || court.status !== 'assigned') return;
+
+            court.status = 'playing';
+            court.startTime = Date.now();
+            
+            const timerDisplay = court.element.querySelector(`#${court.id}-timer`);
+            court.timerInterval = setInterval(() => {
+                const elapsed = Math.floor((Date.now() - court.startTime) / 1000);
+                const minutes = String(Math.floor(elapsed / 60)).padStart(2, '0');
+                const seconds = String(elapsed % 60).padStart(2, '0');
+                timerDisplay.textContent = `${minutes}:${seconds}`;
+            }, 1000);
+            
+            updateCourtDisplay(court);
+        }
+
+        function endGame(courtId) {
+            const court = courts.find(c => c.id === courtId);
+            if (!court || court.status !== 'playing') return;
+
+            // 타이머 정지
+            clearInterval(court.timerInterval);
+            court.timerInterval = null;
+            
+            // 게임 끝난 인원
+            const playedPlayers = court.players;
+
+            // 코트 비우기
+            court.players = [null, null, null, null];
+            court.status = 'empty';
+            court.startTime = null;
+            
+            updateCourtDisplay(court);
+
+            // 게임 뛴 인원들 'waiting' 상태로 변경
+            // (참고: participants 배열에서 순서를 바꾸진 않음. 맨 뒤로 보내려면 필터링 후 재조합 필요)
+            
+            // 맨 뒤로 보내는 로직
+            const playedIds = playedPlayers.map(p => p.id);
+            const remainingParticipants = participants.filter(p => !playedIds.includes(p.id));
+            playedPlayers.forEach(p => p.status = 'waiting'); // 상태 변경
+            
+            participants = [...remainingParticipants, ...playedPlayers]; // 끝난 사람들을 배열 맨 뒤로 이동
+            
+            renderParticipants(); // 대기열 다시 그리기
+
+            // 2024-05-16: 사용자가 자동 배정을 원하지 않아 주석 처리
+            // // 대기 팀이 있으면 다음 팀 배정
+            // if (waitingTeams.length > 0) {
+            //     const nextTeam = waitingTeams.shift(); // 첫 번째 대기팀
+            //     assignTeam(nextTeam);
+            //     renderWaitingTeams();
+            // } else {
+            //     // 대기 팀이 없으면 자동 배정 시도
+            //     handleAutoAssign();
+            // }
+        }
+
+        // --- 5. 유틸리티 (TTS, 알림) ---
+
+        function speak(text) {
+            if (!('speechSynthesis' in window)) {
+                showAlert('이 브라우저는 음성 합성을 지원하지 않습니다.');
+                return;
+            }
+            try {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'ko-KR';
+                utterance.rate = 1.0;
+                window.speechSynthesis.speak(utterance);
+            } catch (error) {
+                console.error("TTS 오류:", error);
+                showAlert("음성 안내 중 오류가 발생했습니다.");
+            }
+        }
+
+        function handleCustomSpeak() {
+            const text = ttsInput.value.trim();
+            if (text) {
+                speak(text);
+                ttsInput.value = '';
+            }
+        }
+
+        function showAlert(message) {
+            alertMessage.textContent = message;
+            alertModal.classList.remove('hidden');
+        }
+    </script>
+
+</body>
+</html>
